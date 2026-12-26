@@ -2,6 +2,8 @@
 package app.rates.pocket
 
 import android.os.Bundle
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.graphics.Brush
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -183,15 +185,17 @@ val wide=Modifier.fillMaxWidth()
         HorizontalDivider(color=colors.outlineVariant)
     }
     BackHandler(sheet=="" && tab!="Convert") { tab="Convert" }
+    var glass by remember { mutableStateOf(prefs.getBoolean("glass",true)) }
+    val device=ctx.getSystemService(android.app.ActivityManager::class.java)
+    val supported=android.os.Build.VERSION.SDK_INT>=31 && LocalView.current.isHardwareAccelerated && device?.isLowRamDevice!=true
     val typing=WindowInsets.ime.getBottom(LocalDensity.current)>0
     Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal=16.dp)) {
-        Column(wide.verticalScroll(scrolls[tabs.indexOf(tab)]).padding(bottom=if(typing)8.dp else 112.dp)) {
-            Row(wide.padding(vertical=if(typing)0.dp else 14.dp),verticalAlignment=Alignment.CenterVertically) {
-                Text(tab,Modifier.weight(1f),fontWeight=FontWeight.Bold,fontSize=30.sp)
-                IconButton({ open("Settings") },Modifier.background(colors.surfaceContainer,CircleShape)) {
-                    Icon(Icons.Rounded.Settings,"Settings")
-                }
-            }
+        val layer=rememberGraphicsLayer()
+        val backdrop=remember(layer){Backdrop(layer)}
+        val enabled=supported && glass
+        val header=if(typing)48.dp else 76.dp
+        Column(Modifier.fillMaxSize().then(backdrop.capture(enabled)).background(colors.surface)
+            .verticalScroll(scrolls[tabs.indexOf(tab)]).padding(top=header,bottom=if(typing)8.dp else 112.dp)) {
             when(tab) {
                 "Convert" -> {
                     Column(wide.background(colors.surfaceContainer,RoundedCornerShape(22.dp)).padding(16.dp)) {
@@ -260,8 +264,17 @@ val wide=Modifier.fillMaxWidth()
                 }
             }
         }
-        if(!typing) Surface(Modifier.align(Alignment.BottomCenter).padding(bottom=14.dp),
-            shape=CircleShape,shadowElevation=8.dp,color=if(dark)colors.surfaceContainer else colors.surface) {
+        Row(wide.height(header),verticalAlignment=Alignment.CenterVertically) {
+            Box(Modifier.weight(1f).fillMaxHeight().background(Brush.verticalGradient(
+                listOf(colors.surface,colors.surface,colors.surface.copy(alpha=.94f),Color.Transparent))),
+                contentAlignment=Alignment.CenterStart) {
+                Text(tab,fontWeight=FontWeight.Bold,fontSize=30.sp)
+            }
+            GlassControl(backdrop,enabled,dark,Modifier.size(48.dp)) {
+                IconButton({ open("Settings") }) { Icon(Icons.Rounded.Settings,"Settings") }
+            }
+        }
+        if(!typing) GlassControl(backdrop,enabled,dark,Modifier.align(Alignment.BottomCenter).padding(bottom=14.dp)) {
             Row(wide.padding(6.dp)) {
                 tabs.forEachIndexed { i,name ->
                     val chosen=tab==name
@@ -289,6 +302,13 @@ val wide=Modifier.fillMaxWidth()
                         Row(wide.padding(vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
                             Text("Reduce motion",Modifier.weight(1f))
                             Switch(reduce,{ reduce=it; prefs.edit().putBoolean("reduce",it).apply() })
+                        }
+                        Row(wide,verticalAlignment=Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Liquid glass")
+                                Hint(if(supported)"Blur behind floating controls" else "Solid controls on this device")
+                            }
+                            Switch(glass && supported,{ glass=it; prefs.edit().putBoolean("glass",it).apply() },enabled=supported)
                         }
                         Hint("Offline demo · All quotes are fictional.")
                     }
